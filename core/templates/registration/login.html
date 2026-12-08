@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="card" style="max-width:420px; margin:40px auto;">
+  <h1>Log in to Sensore</h1>
+  <p class="muted">Pressure ulcer prevention dashboard for patients and clinicians.</p>
+
+  {% if form.errors %}
+    <div class="alert-banner">Incorrect username or password. Please try again.</div>
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    <p>
+      <label for="id_username">Username</label>
+      <input type="text" name="username" id="id_username" required autofocus>
+    </p>
+    <p>
+      <label for="id_password">Password</label>
+      <input type="password" name="password" id="id_password" required>
+    </p>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn" style="width:100%;">Log in</button>
+  </form>
+</div>
+{% endblock %}

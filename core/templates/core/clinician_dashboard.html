@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block title %}Clinician{% endblock %}
+{% block content %}
+<h1>My patients</h1>
+
+<div class="card">
+  <p class="muted">Patients assigned to you. Open a patient to review their pressure data, flagged periods and comments.</p>
+  <table>
+    <thead>
+      <tr><th>Patient</th><th>Name</th><th>Alerts to review</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.patient.username }}</td>
+        <td>{{ row.patient.get_full_name|default:"-" }}</td>
+        <td>
+          {% if row.unreviewed %}<span class="badge badge-red">{{ row.unreviewed }} to review</span>
+          {% else %}<span class="badge badge-green">All reviewed</span>{% endif %}
+        </td>
+        <td><a class="btn btn-small" href="{% url 'clinician_patient' row.patient.id %}">Open</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="muted">No patients are assigned to you yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

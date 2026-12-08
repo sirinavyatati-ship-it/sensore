@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Administrator dashboard</h1>
+
+<div class="grid">
+  <div class="card">
+    <h2>Create a new account</h2>
+    <p class="muted">Create patient and clinician logins. Patients can be assigned to a clinician.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="btn">Create account</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>All users</h2>
+    <table>
+      <thead>
+        <tr><th>Username</th><th>Name</th><th>Role</th><th>Clinician</th></tr>
+      </thead>
+      <tbody>
+        {% for p in profiles %}
+        <tr>
+          <td>{{ p.user.username }}</td>
+          <td>{{ p.user.get_full_name|default:"-" }}</td>
+          <td>
+            {% if p.role == 'clinician' %}<span class="badge badge-green">Clinician</span>
+            {% else %}<span class="badge badge-grey">Patient</span>{% endif %}
+          </td>
+          <td>{{ p.clinician.username|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">No accounts yet. Create the first one using the form.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

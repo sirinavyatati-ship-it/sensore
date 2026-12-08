@@ -1,0 +1,139 @@
+{% extends "core/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  #heatmap { width:100%; max-width:384px; aspect-ratio:1; image-rendering:pixelated; border-radius:8px; border:1px solid var(--border); }
+  .legend { height:12px; max-width:384px; border-radius:6px; margin-top:8px; background:linear-gradient(to right,#1e3a8a,#06b6d4,#22c55e,#facc15,#ef4444); }
+  .legend-labels { display:flex; justify-content:space-between; max-width:384px; font-size:12px; color:var(--muted); }
+  .metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0; }
+  .metric { background:#f9fafb; border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center; }
+  .metric b { display:block; font-size:22px; }
+  input[type=range] { padding:0; }
+</style>
+{% endblock %}
+{% block content %}
+<h1>{% if is_clinician %}Patient: {{ patient.get_full_name|default:patient.username }}{% else %}My pressure dashboard{% endif %}</h1>
+{% if is_clinician %}<p><a href="{% url 'clinician_dashboard' %}">&larr; Back to my patients</a></p>{% endif %}
+
+{% if unreviewed_count %}
+<div class="alert-banner">
+  &#9888; {{ unreviewed_count }} high-pressure period{{ unreviewed_count|pluralize }} detected{% if not is_clinician %} &ndash; please change position or relieve pressure{% endif %}.
+</div>
+{% endif %}
+
+{% if not frame %}
+<div class="card"><p class="muted">No pressure data has been uploaded yet.</p></div>
+{% else %}
+<div class="grid">
+  <div class="card">
+    <h2>Pressure heat map</h2>
+    <p class="muted">{{ frame.timestamp|date:"d M Y, H:i:s" }}</p>
+    <canvas id="heatmap" width="32" height="32"></canvas>
+    <div class="legend"></div>
+    <div class="legend-labels"><span>Low</span><span>High</span></div>
+    <div class="metrics">
+      <div class="metric"><b>{{ frame.peak_pressure }}</b><span class="muted">Peak pressure</span></div>
+      <div class="metric"><b>{{ frame.contact_area|floatformat:1 }}%</b><span class="muted">Contact area</span></div>
+      <div class="metric"><b>{{ frame.high_pressure_pixels }}</b><span class="muted">High-pressure pixels</span></div>
+    </div>
+    <label for="timeline">Timeline (frame {{ position|add:1 }} of {{ frame_ids|length }})</label>
+    <input type="range" id="timeline" min="0" max="{{ frame_ids|length|add:-1 }}" value="{{ position }}">
+  </div>
+
+  <div class="card">
+    <h2>Add a comment for this moment</h2>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.text }}
+      <p></p>
+      <button class="btn" type="submit">Save comment</button>
+    </form>
+    <h2 style="margin-top:20px">Recent comments</h2>
+    <table>
+      <tr><th>Time of reading</th><th>By</th><th>Comment</th></tr>
+      {% for c in comments %}
+      <tr>
+        <td><a href="?frame={{ c.frame.id }}">{{ c.frame.timestamp|date:"d/m H:i:s" }}</a></td>
+        <td>{{ c.author.username }}</td>
+        <td>{{ c.text }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="3" class="muted">No comments yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Peak pressure over time</h2>
+  <canvas id="chart" height="90"></canvas>
+</div>
+
+<div class="card">
+  <h2>Flagged high-pressure periods</h2>
+  <table>
+    <tr><th>Time</th><th>Peak</th><th>Details</th><th>Status</th>{% if is_clinician %}<th></th>{% endif %}</tr>
+    {% for a in alerts %}
+    <tr>
+      <td><a href="?frame={{ a.frame.id }}">{{ a.frame.timestamp|date:"d/m/Y H:i:s" }}</a></td>
+      <td>{{ a.peak_pressure }}</td>
+      <td>{{ a.message }}</td>
+      <td>
+        {% if a.reviewed %}<span class="badge badge-green">Reviewed</span>
+        {% else %}<span class="badge badge-red">Needs review</span>{% endif %}
+      </td>
+      {% if is_clinician %}
+      <td>
+        {% if not a.reviewed %}
+        <form method="post" action="{% url 'review_alert' a.id %}">{% csrf_token %}<button class="btn btn-small">Mark reviewed</button></form>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="muted">No high-pressure periods flagged.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+{{ frame_data|json_script:"frame-data" }}
+{{ frame_ids|json_script:"frame-ids" }}
+{{ chart|json_script:"chart-data" }}
+<script>
+  // 1. Draw the 32x32 heat map (values 1-255)
+  const values = JSON.parse(document.getElementById('frame-data').textContent);
+  const ctx = document.getElementById('heatmap').getContext('2d');
+  const stops = [[30,58,138],[6,182,212],[34,197,94],[250,204,21],[239,68,68]];
+  function colour(v) {
+    const pos = ((v - 1) / 254) * (stops.length - 1);
+    const i = Math.min(Math.floor(pos), stops.length - 2);
+    const f = pos - i;
+    return stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * f));
+  }
+  const img = ctx.createImageData(32, 32);
+  values.forEach((v, i) => {
+    const [r, g, b] = v <= 1 ? [243, 244, 246] : colour(v);
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+  });
+  ctx.putImageData(img, 0, 0);
+
+  // 2. Timeline slider: jump to the chosen frame
+  const ids = JSON.parse(document.getElementById('frame-ids').textContent);
+  document.getElementById('timeline').addEventListener('change', e => {
+    window.location.search = '?frame=' + ids[e.target.value];
+  });
+
+  // 3. Line chart of peak pressure over time
+  const chartData = JSON.parse(document.getElementById('chart-data').textContent);
+  new Chart(document.getElementById('chart'), {
+    type: 'line',
+    data: {
+      labels: chartData.map(d => d.t),
+      datasets: [{ label: 'Peak pressure', data: chartData.map(d => d.peak), borderColor: '#0f766e', pointRadius: 0, tension: 0.2 }]
+    },
+    options: { scales: { y: { min: 0, max: 255 } }, plugins: { legend: { display: false } } }
+  });
+</script>
+{% endif %}
+{% endblock %}
